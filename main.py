@@ -81,6 +81,31 @@ def add_mp3_to_local_mac_library(
         command.append(playlist_name)
     subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
 
+def main(video, filename, playlist=None):
+    try:
+        if playlist is None:
+            saved_path = download_youtube_mp3(video, filename)
+        else:
+            # Keep the source available when Music is configured to reference files in place.
+            imports = Path.home() / "Music" / "yt-to-apple"
+            imports.mkdir(parents=True, exist_ok=True)
+            track_directory = Path(mkdtemp(dir=imports))
+            try:
+                saved_path = _download_mp3(video, filename, track_directory)
+            except (DownloadError, OSError, ValueError):
+                track_directory.rmdir()
+                raise
+    except (DownloadError, OSError, ValueError) as exc:
+        parser.exit(1, f"{exc}\n")
+    print(f"Saved to {saved_path}")
+    if playlist is not None:
+        try:
+            add_mp3_to_local_mac_library(saved_path, playlist)
+        except (OSError, subprocess.CalledProcessError) as exc:
+            parser.exit(1, f"MP3 saved, but Music import failed: {exc}\n")
+        print(f"Added to Music playlist {playlist!r}")
+
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Save YouTube audio as an MP3 and optionally import it into Music.")
@@ -88,25 +113,9 @@ if __name__ == "__main__":
     parser.add_argument("video", help="YouTube video URL or ID")
     parser.add_argument("filename", help="Output filename, with or without .mp3")
     args = parser.parse_args()
-    try:
-        if args.playlist is None:
-            saved_path = download_youtube_mp3(args.video, args.filename)
-        else:
-            # Keep the source available when Music is configured to reference files in place.
-            imports = Path.home() / "Music" / "yt-to-apple"
-            imports.mkdir(parents=True, exist_ok=True)
-            track_directory = Path(mkdtemp(dir=imports))
-            try:
-                saved_path = _download_mp3(args.video, args.filename, track_directory)
-            except (DownloadError, OSError, ValueError):
-                track_directory.rmdir()
-                raise
-    except (DownloadError, OSError, ValueError) as exc:
-        parser.exit(1, f"{exc}\n")
-    print(f"Saved to {saved_path}")
-    if args.playlist is not None:
-        try:
-            add_mp3_to_local_mac_library(saved_path, args.playlist)
-        except (OSError, subprocess.CalledProcessError) as exc:
-            parser.exit(1, f"MP3 saved, but Music import failed: {exc}\n")
-        print(f"Added to Music playlist {args.playlist!r}")
+    if args.playlist is None:
+        main(args.video, args.filename)
+    else:
+        main(args.video, args.filename, args.playlist)
+
+# main(video = "https://www.youtube.com/watch?v=k3Yk6FrjMkQ&list=RDk3Yk6FrjMkQ&start_radio=1", filename = "Say So", playlist = "local")
